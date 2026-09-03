@@ -1,2 +1,7 @@
 .DS_Store
 *.log
+
+# 憑證：絕不進版控
+.env
+.env.*
+!.env.example
