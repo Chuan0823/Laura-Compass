@@ -14,6 +14,7 @@ let hasTerminal = false;
 for (const id of ids) {
   const node = tree.nodes[id];
   assert(node.headline, `${id} 缺 headline`);
+  assert(node.source, `${id} 缺 source`);
   assert(Array.isArray(node.actions), `${id} 的 actions 不是陣列`);
   assert(Array.isArray(node.options), `${id} 的 options 不是陣列`);
   if (node.options.length === 0) hasTerminal = true;

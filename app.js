@@ -54,11 +54,14 @@ function dogSVG(size) {
 
 // ---- 資料與狀態 ----
 var TREE = null;
-var FAQ = null;
+var FAQ = null, FAQ_FOR = null;
 var SCENARIOS = { fire: "./data/fire.json" }; // 之後加場景：補一行
 var SAVE_KEY = "compass_save";
 var app = document.getElementById("app");
+var statusEl = document.getElementById("status");
 var chatLog = []; // { role, text, src }
+// 儲存被封鎖（無痕模式）或已滿時，至少讓這次開著的期間能一路走下去
+var memSave = null, saveFailed = false;
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, function (c) {
@@ -66,11 +69,34 @@ function esc(s) {
   });
 }
 
-function loadSave() {
-  try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; }
+function validSave(s) {
+  return !!(s && SCENARIOS[s.disaster] && typeof s.currentNode === "string" &&
+    Array.isArray(s.history) && s.done && typeof s.done === "object");
 }
-function writeSave(s) { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); }
-function clearSave() { localStorage.removeItem(SAVE_KEY); }
+function loadSave() {
+  if (memSave) return memSave;
+  try {
+    var s = JSON.parse(localStorage.getItem(SAVE_KEY));
+    return validSave(s) ? s : null;
+  } catch (e) { return null; }
+}
+function writeSave(s) {
+  memSave = s;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); saveFailed = false; }
+  catch (e) { saveFailed = true; }
+}
+function clearSave() {
+  memSave = null;
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+}
+
+function announce(msg) { if (statusEl) statusEl.textContent = msg; }
+function showError(msg) {
+  app.innerHTML = '<div class="end-banner warn-banner" role="alert">' + esc(msg) + '</div>' +
+    '<button class="btn" id="errHome">回首頁</button>';
+  document.getElementById("errHome").onclick = renderHome;
+}
+var LOAD_ERR = "避難資料載入失敗。緊急請先撥 119；有網路時重新整理再試一次。";
 
 function fmtTime(iso) {
   var d = new Date(iso), p = function (n) { return ("0" + n).slice(-2); };
@@ -78,16 +104,20 @@ function fmtTime(iso) {
 }
 
 // ---- 載入場景樹 ----
+async function fetchJson(url) {
+  var res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status + " " + url);
+  return res.json();
+}
 async function ensureTree(disaster) {
   if (TREE && TREE.id === disaster) return TREE;
-  var res = await fetch(SCENARIOS[disaster]);
-  TREE = await res.json();
+  TREE = await fetchJson(SCENARIOS[disaster]);
   return TREE;
 }
 async function ensureFaq(disaster) {
-  if (FAQ) return FAQ;
-  var res = await fetch("./data/" + disaster + "_faq.json");
-  FAQ = await res.json();
+  if (FAQ && FAQ_FOR === disaster) return FAQ;
+  FAQ = await fetchJson("./data/" + disaster + "_faq.json");
+  FAQ_FOR = disaster;
   return FAQ;
 }
 
@@ -100,7 +130,7 @@ function renderHome() {
   if (save) {
     html += '<button class="resume-card" id="resumeBtn">' +
       '<div class="label">繼續上一次的應變 →</div>' +
-      '<div><strong>' + esc(scenarioTitle(save.disaster)) + '</strong></div>' +
+      '<div><strong>' + esc(scenarioTitle(save)) + '</strong></div>' +
       '<div class="meta">' + fmtTime(save.startedAt) + ' 開始・' + countDone(save) + ' 項已完成</div>' +
       '</button>' +
       '<button class="btn btn-ghost" id="clearBtn">這場結束了，清除存檔</button>';
@@ -111,7 +141,7 @@ function renderHome() {
   html += '<button class="btn scenario-btn disabled" disabled><span class="emoji">⏳</span>地震・空襲・急救（陸續加入）</button>';
   html += '<button class="btn" id="askHome">問蘿拉避難問題</button>';
 
-  html += '<div class="home-foot">這是引導工具，<strong>不能取代 119／110</strong>。緊急狀況請先撥打電話求救。<br>避難內容來源：內政部消防署 消防防災館。</div>';
+  html += '<div class="home-foot">這是引導工具，<strong>不能取代 119／110</strong>。緊急狀況請先撥打電話求救。<br>避難內容來源：內政部消防署（消防防災館）與地方消防局。</div>';
 
   app.innerHTML = html;
   if (save) {
@@ -120,11 +150,12 @@ function renderHome() {
       if (confirm("確定清除這場應變的存檔？")) { clearSave(); renderHome(); }
     };
   }
-  app.querySelector('[data-go="fire"]').onclick = function () { startScenario("fire"); };
+  app.querySelector('[data-go="fire"]').onclick = function () { onScenarioClick("fire"); };
   document.getElementById("askHome").onclick = function () { openChat("fire", "home"); };
 }
 
-function scenarioTitle(d) { return d === "fire" ? "火災" : d; }
+// 舊存檔沒有 title 欄位，才退回用場景代號對照
+function scenarioTitle(save) { return save.title || (save.disaster === "fire" ? "火災" : save.disaster); }
 function countDone(save) {
   var n = 0, done = save.done || {};
   for (var k in done) n += done[k].length;
@@ -132,10 +163,19 @@ function countDone(save) {
 }
 
 // ---- 開始 / 繼續場景 ----
+// 已有進行中的應變時，不默默覆蓋：先問，取消就接回上次進度
+function onScenarioClick(disaster) {
+  var save = loadSave();
+  if (save && !confirm("已經有一場進行中的應變（" + countDone(save) + " 項已完成）。\n要清除它、重新開始嗎？\n按「取消」會接回上次的進度。")) {
+    return resume(save);
+  }
+  return startScenario(disaster);
+}
 async function startScenario(disaster) {
-  await ensureTree(disaster);
+  try { await ensureTree(disaster); } catch (e) { showError(LOAD_ERR); announce(LOAD_ERR); return; }
   var save = {
     disaster: disaster,
+    title: TREE.title,
     startedAt: new Date().toISOString(),
     currentNode: TREE.start,
     history: [],
@@ -143,30 +183,47 @@ async function startScenario(disaster) {
     notes: ""
   };
   writeSave(save);
-  renderNode();
+  renderNode(true);
 }
 async function resume(save) {
-  await ensureTree(save.disaster);
-  renderNode();
+  try { await ensureTree(save.disaster); } catch (e) { showError(LOAD_ERR); announce(LOAD_ERR); return; }
+  renderNode(true);
+}
+
+// 舊版存的是行動的順序編號，換成行動文字，之後節點內容重排也不會勾錯
+function doneTexts(save, id, node) {
+  return (save.done[id] || []).map(function (x) { return typeof x === "number" ? node.actions[x] : x; })
+    .filter(function (t) { return typeof t === "string"; });
 }
 
 // ---- 決策節點 ----
-function renderNode() {
+function renderNode(moveFocus) {
   var save = loadSave();
+  if (!save) { renderHome(); return; }
+  var reset = !TREE.nodes[save.currentNode];
+  if (reset) {
+    // 改版後舊存檔的步驟不存在了：回第一步，勾選紀錄與備註保留
+    save.currentNode = TREE.start;
+    save.history = [];
+    writeSave(save);
+  }
   var node = TREE.nodes[save.currentNode];
-  var done = save.done[save.currentNode] || [];
+  var done = doneTexts(save, save.currentNode, node);
   var terminal = node.options.length === 0;
 
-  var html = '<div class="node-top">' +
+  var html = '';
+  if (reset) html += '<div class="end-banner">上次存檔的步驟在新版已調整，先從第一步重新開始；勾選紀錄和備註都還在。</div>';
+  if (saveFailed) html += '<div class="end-banner warn-banner">這台手機目前無法存檔（可能是無痕模式或空間已滿）。照樣可以往下走，但關掉 App 後進度會消失。</div>';
+  html += '<div class="node-top">' +
     '<button class="btn btn-ghost" id="homeBtn" style="width:auto;margin:0;padding:6px 12px;min-height:auto">← 首頁</button>' +
     '<span class="crumbs">' + esc(TREE.icon + " " + TREE.title) + '</span></div>';
 
   html += '<div class="tone-' + (node.tone || "warn") + '">';
-  html += '<h1 class="headline">' + esc(node.headline) + '</h1>';
+  html += '<h1 class="headline" id="headline" tabindex="-1">' + esc(node.headline) + '</h1>';
 
   html += '<ul class="actions">';
   node.actions.forEach(function (a, i) {
-    var checked = done.indexOf(i) !== -1;
+    var checked = done.indexOf(a) !== -1;
     html += '<li><label><input type="checkbox" data-act="' + i + '"' + (checked ? " checked" : "") +
       '><span class="' + (checked ? "done" : "") + '">' + esc(a) + '</span></label></li>';
   });
@@ -184,7 +241,7 @@ function renderNode() {
   html += '<div class="notes-wrap"><label for="notes">當前狀態備註（成員受傷、資源狀況…）</label>' +
     '<textarea class="notes" id="notes" placeholder="例：家人一人受傷，已退回臥室">' + esc(save.notes || "") + '</textarea></div>';
 
-  html += '<p class="source">資料來源：' + esc(TREE.source) + '</p>';
+  html += '<p class="source">資料來源：' + esc(node.source || TREE.source) + '</p>';
 
   html += '<div class="nav-row">';
   if (save.history.length) html += '<button class="btn" id="backBtn">← 上一步</button>';
@@ -197,7 +254,7 @@ function renderNode() {
 
   // 行動打勾
   app.querySelectorAll('input[data-act]').forEach(function (cb) {
-    cb.onchange = function () { toggleAction(parseInt(cb.dataset.act, 10)); };
+    cb.onchange = function () { toggleAction(parseInt(cb.dataset.act, 10), cb); };
   });
   // 選項
   app.querySelectorAll('button[data-opt]').forEach(function (b) {
@@ -213,16 +270,22 @@ function renderNode() {
   document.getElementById("askFab").onclick = function () { openChat(save.disaster, "node"); };
 
   window.scrollTo(0, 0);
+  // 換到新步驟時把焦點移到大標，讀螢幕軟體從這一步開頭念起
+  if (moveFocus) document.getElementById("headline").focus();
 }
 
-function toggleAction(i) {
+// 就地更新：不重畫整頁、不捲回頂端，焦點留在剛勾的那一格
+function toggleAction(i, cb) {
   var save = loadSave();
-  var arr = save.done[save.currentNode] || [];
-  var pos = arr.indexOf(i);
-  if (pos === -1) arr.push(i); else arr.splice(pos, 1);
+  var node = TREE.nodes[save.currentNode];
+  var text = node.actions[i];
+  var arr = doneTexts(save, save.currentNode, node);
+  var pos = arr.indexOf(text);
+  if (cb.checked && pos === -1) arr.push(text);
+  if (!cb.checked && pos !== -1) arr.splice(pos, 1);
   save.done[save.currentNode] = arr;
   writeSave(save);
-  renderNode();
+  cb.nextElementSibling.className = cb.checked ? "done" : "";
 }
 function chooseOption(i) {
   var save = loadSave();
@@ -230,28 +293,29 @@ function chooseOption(i) {
   save.history.push(save.currentNode);
   save.currentNode = node.options[i].next;
   writeSave(save);
-  renderNode();
+  renderNode(true);
 }
 function goBack() {
   var save = loadSave();
   if (!save.history.length) return;
   save.currentNode = save.history.pop();
   writeSave(save);
-  renderNode();
+  renderNode(true);
 }
 
 // ---- 離線問答對話 ----
 async function openChat(disaster, origin) {
-  await ensureFaq(disaster);
+  try { await ensureTree(disaster); await ensureFaq(disaster); }
+  catch (e) { showError(LOAD_ERR); announce(LOAD_ERR); return; }
   renderChat(origin);
 }
 function renderChat(origin) {
   var html = '<div class="chat-head">' +
     '<button class="btn btn-ghost" id="chatBack" style="width:auto;margin:0;padding:6px 12px;min-height:auto">← 返回</button>' +
     '<div class="logo" style="margin:0;font-size:18px">問蘿拉</div></div>';
-  html += '<p class="chat-hint">打字問我火災避難問題，我用消防署資料離線回你。</p>';
+  html += '<p class="chat-hint">打字問我' + esc(TREE.title) + '避難問題，我用消防機關的官方資料離線回你。</p>';
   html += '<div class="chat-log" id="chatLog"></div>';
-  html += '<div class="chat-input-row"><input id="chatInput" placeholder="例：門把好燙怎麼辦" autocomplete="off">' +
+  html += '<div class="chat-input-row"><input id="chatInput" aria-label="輸入要問蘿拉的避難問題" placeholder="例：門把好燙怎麼辦" autocomplete="off">' +
     '<button id="chatSend">送出</button></div>';
   app.innerHTML = html;
 
@@ -299,6 +363,7 @@ function sendChat() {
   }
   input.value = "";
   paintChat();
+  announce("蘿拉：" + chatLog[chatLog.length - 1].text);
   input.focus();
 }
 
