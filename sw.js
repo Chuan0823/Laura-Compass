@@ -1,5 +1,5 @@
 // 離線快取：第一次載入後，App 與避難資料全離線可用。改檔後把 CACHE 版本號 +1。
-const CACHE = "compass-v3";
+const CACHE = "compass-v5";
 // 核心：少一個就不能用，addAll 全有全無（任一檔非 200 就整個重來）
 const CORE = [
   "./",

@@ -28,6 +28,11 @@ const cases = [
   ["我出不去了", "faq_trapped"],
   ["窗戶要不要打開", "faq_window"],
   ["身上著火了", "faq_on_fire"],
+  ["燒燙傷了怎麼辦", "faq_burn"],
+  ["烫伤了怎么办", "faq_burn"],
+  ["沖冷水要沖多久", "faq_burn"],
+  ["身上燒傷了", "faq_burn"],
+  ["門把燙到不能摸", "faq_door_hot"],
 ];
 
 for (const [q, expected] of cases) {

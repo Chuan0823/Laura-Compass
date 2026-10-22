@@ -81,14 +81,14 @@
     },
     "n_shelter": {
       "headline": "出不去就「關門求救」，千萬別躲浴室",
-      "source": "內政部消防署 消防防災館「火災逃生避難原則」（更新 113-11-01）",
+      "source": "內政部消防署 消防防災館「火災逃生避難原則」（更新 113-11-01）https://www.tfdp.com.tw/cht/index.php?code=list&flag=detail&ids=55&article_id=152；內政部消防署「火災不可躲廁所，受困請關門、靠窗打119求救」（最後更新 113-09-11）https://www.nfa.gov.tw/pro/index.php?code=list&flag=detail&ids=113&article_id=5720",
       "tone": "danger",
       "actions": [
         "退到離火、煙、熱最遠，且有對外窗的房間",
         "關上可緊閉的木門（不要躲浴室／塑膠門，會熔化致命）",
         "用衣物或毛巾把門縫塞住，擋住濃煙",
         "撥 119，清楚說出你的詳細位置與樓層",
-        "靠近對外窗，揮舞顯眼物品向外求救"
+        "靠窗對外求救"
       ],
       "question": "接下來？",
       "options": [
@@ -124,12 +124,12 @@
       "options": []
     },
     "n_wait": {
-      "headline": "保持低姿、靠窗，等消防員來",
-      "source": "內政部消防署 消防防災館「火災逃生避難原則」（更新 113-11-01）",
+      "headline": "關門、靠窗，等消防員來",
+      "source": "內政部消防署「火災不可躲廁所，受困請關門、靠窗打119求救」（最後更新 113-09-11）https://www.nfa.gov.tw/pro/index.php?code=list&flag=detail&ids=113&article_id=5720；內政部消防署 消防防災館「火災逃生避難原則」（更新 113-11-01）https://www.tfdp.com.tw/cht/index.php?code=list&flag=detail&ids=55&article_id=152",
       "tone": "shelter",
       "actions": [
         "持續確認門縫密封、濃煙沒有滲入",
-        "靠近對外窗呼吸新鮮空氣、向外求救",
+        "持續靠窗對外求救，不可跳樓",
         "和 119 保持聯繫，回報你的狀況與位置"
       ],
       "question": "",
