@@ -13,7 +13,8 @@
 - `match.js` — 問答檢索（瀏覽器與 node 共用，故獨立成檔）。先把全形英數轉半形、常見簡體字轉繁體（`S2T` 表，新增關鍵字有簡體寫法就補一對）。多字關鍵字以字數計分；**單字關鍵字（門、熱…）不能單獨命中**，只在同條目已有多字命中時加 0.5。
 - `style.css` — 蘿拉設計系統 + 危機調整（大字、大鈕、高對比）
 - `data/<場景>.json` — 決策樹；`data/<場景>_faq.json` — 離線問答庫
-- `sw.js` — Service Worker 離線快取。`CORE` 用 addAll（全有全無），7.6 MB 字型放 `FONTS` 另外盡力抓，失敗不影響安裝，之後用到時再補進快取。
+- `sw.js` — Service Worker 離線快取。`CORE` 用 addAll（全有全無），且每個檔案都包成 `new Request(u, {cache: "reload"})` 強制向伺服器重抓（addAll 預設走瀏覽器 HTTP 快取，GitHub Pages 約 10 分鐘，剛推新版就安裝會把舊檔存進新版號的快取、之後永不更新），7.6 MB 字型放 `FONTS` 另外盡力抓，失敗不影響安裝，之後用到時再補進快取。
+- `test_sw.js` — `node test_sw.js`：用假的 `caches` 鎖住「核心檔案都用 cache:reload 強制重抓」
 - `test_tree.js` / `test_faq.js` / `test_app.js` — `node` 跑的最小驗證（`test_app.js` 用假 DOM 測存檔失敗、舊節點、載入失敗、打勾存檔、覆蓋確認）
 
 ## 資料來源紀律（最重要）

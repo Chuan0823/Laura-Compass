@@ -1,5 +1,5 @@
 // 離線快取：第一次載入後，App 與避難資料全離線可用。改檔後把 CACHE 版本號 +1。
-const CACHE = "compass-v5";
+const CACHE = "compass-v6";
 // 核心：少一個就不能用，addAll 全有全無（任一檔非 200 就整個重來）
 const CORE = [
   "./",
@@ -24,7 +24,11 @@ function cacheFonts(c) {
 self.addEventListener("install", function (e) {
   e.waitUntil(
     caches.open(CACHE)
-      .then(function (c) { return c.addAll(CORE).then(function () { return cacheFonts(c); }); })
+      // cache:"reload"：addAll 預設走瀏覽器 HTTP 快取，剛推新版就安裝會把舊檔存進新版號的快取，之後永遠不更新
+      .then(function (c) {
+        return c.addAll(CORE.map(function (u) { return new Request(u, { cache: "reload" }); }))
+          .then(function () { return cacheFonts(c); });
+      })
       .then(function () { return self.skipWaiting(); })
   );
 });
